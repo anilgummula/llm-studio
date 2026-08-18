@@ -1,0 +1,11 @@
+# Install on top of requirements.txt on the GPU worker box only.
+# CPU-only dev machines should leave USE_MOCK_TRAINING=true and never
+# need this file.
+torch==2.4.1
+transformers==4.45.1
+peft==0.13.0
+trl==0.10.1
+bitsandbytes==0.44.0
+accelerate==0.34.2
+datasets==3.0.1
+sentencepiece==0.2.0

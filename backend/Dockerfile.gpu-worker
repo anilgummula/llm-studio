@@ -1,0 +1,20 @@
+# Build and run this image only on a machine with an NVIDIA GPU + nvidia-container-toolkit.
+# docker build -f Dockerfile.gpu-worker -t llmstudio-gpu-worker .
+# docker run --gpus all --env-file .env llmstudio-gpu-worker
+FROM nvidia/cuda:12.1.1-runtime-ubuntu22.04
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.11 python3-pip build-essential libpq-dev git curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -s /usr/bin/python3.11 /usr/bin/python
+
+COPY requirements.txt requirements-gpu.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -r requirements-gpu.txt
+
+COPY . .
+
+ENV USE_MOCK_TRAINING=false
+
+CMD ["python", "-m", "app.worker"]

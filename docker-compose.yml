@@ -1,0 +1,113 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: llmstudio
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/llmstudio
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_PATH: /app/storage
+      CORS_ORIGINS: '["http://localhost:5173"]'
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    # Mock-mode worker — CPU only, simulates training so the full UI/API
+    # flow works with no GPU. Replace with gpu-worker (below) on a CUDA
+    # machine for real QLoRA fine-tuning.
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.worker
+    restart: unless-stopped
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/llmstudio
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_PATH: /app/storage
+      USE_MOCK_TRAINING: "true"
+    volumes:
+      - ./storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # --- Enable on a CUDA-capable VM for real QLoRA training -----------------
+  # gpu-worker:
+  #   build:
+  #     context: ./backend
+  #     dockerfile: Dockerfile.gpu-worker
+  #   restart: unless-stopped
+  #   env_file: ./backend/.env
+  #   environment:
+  #     DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/llmstudio
+  #     REDIS_URL: redis://redis:6379/0
+  #     STORAGE_PATH: /app/storage
+  #     USE_MOCK_TRAINING: "false"
+  #   volumes:
+  #     - ./storage:/app/storage
+  #   deploy:
+  #     resources:
+  #       reservations:
+  #         devices:
+  #           - driver: nvidia
+  #             count: all
+  #             capabilities: [gpu]
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: http://localhost:8000
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
